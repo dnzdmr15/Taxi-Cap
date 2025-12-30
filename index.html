@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Real Taxi Distance</title>
+  <meta charset="utf-8" />
+
+  <!-- Leaflet -->
+  <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Routing -->
+  <link rel="stylesheet"
+    href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+  <!-- Geocoder -->
+  <link rel="stylesheet"
+    href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #map { height: 80%; }
+    #info {
+      padding: 12px;
+      font-family: Arial;
+      background: #f4f4f4;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+<div id="info"><b>Haritaya 2 nokta seç</b></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+<script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
+<script>
+let points = [];
+let routeControl = null;
+let euclidLine = null;
+
+// 🗽 New York - Times Square
+const map = L.map('map').setView([40.7580, -73.9855], 14);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+// 🔍 Arama çubuğu
+L.Control.geocoder({
+  position: 'topleft',
+  placeholder: 'Şehir veya adres ara...'
+})
+.on('markgeocode', function(e) {
+  map.setView(e.geocode.center, 14);
+})
+.addTo(map);
+
+function euclidean(lat1, lon1, lat2, lon2) {
+  return Math.sqrt((lat2 - lat1) ** 2 + (lon2 - lon1) ** 2);
+}
+
+map.on('click', function(e) {
+
+  if (points.length === 2) {
+    points = [];
+    if (routeControl) map.removeControl(routeControl);
+    if (euclidLine) map.removeLayer(euclidLine);
+    document.getElementById("info").innerHTML = "<b>Haritaya 2 nokta seç</b>";
+  }
+
+  points.push(e.latlng);
+  L.marker(e.latlng).addTo(map);
+
+  if (points.length === 2) {
+    const p1 = points[0];
+    const p2 = points[1];
+
+    // 🔴 Kuş uçuşu
+    euclidLine = L.polyline(
+      [[p1.lat, p1.lng], [p2.lat, p2.lng]],
+      { color: 'red', weight: 4 }
+    ).addTo(map);
+
+    const euclidKm = euclidean(p1.lat, p1.lng, p2.lat, p2.lng) * 111;
+
+    // 🟡 Yol mesafesi
+    routeControl = L.Routing.control({
+      waypoints: [
+        L.latLng(p1.lat, p1.lng),
+        L.latLng(p2.lat, p2.lng)
+      ],
+      lineOptions: {
+        styles: [{ color: 'yellow', weight: 5 }]
+      },
+      createMarker: () => null,
+      addWaypoints: false,
+      draggableWaypoints: false,
+      routeWhileDragging: false
+    }).addTo(map);
+
+    routeControl.on('routesfound', function(e) {
+      const route = e.routes[0];
+      const taxiKm = route.summary.totalDistance / 1000;
+
+      // 💰 TAKSİ TARİFESİ (TL ANA DEĞER)
+      const OPENING = 200;
+      const PER_KM = 40;
+
+      let priceTL = OPENING + taxiKm * PER_KM;
+      if (priceTL < 200) priceTL = 200;
+
+      // 💱 KURLAR
+      const USD_RATE = 42.94;
+      const EUR_RATE = 50.66;
+
+      // TL → Döviz (yuvarlama SADECE ekranda)
+      const priceUSD = priceTL / USD_RATE;
+      const priceEUR = priceTL / EUR_RATE;
+
+      document.getElementById("info").innerHTML = `
+        🔴 <b>Öklid:</b> ${euclidKm.toFixed(2)} km<br>
+        🟡 <b>Taksi (yol):</b> ${taxiKm.toFixed(2)} km<br><br>
+
+        💰 <b>₺ ${priceTL.toFixed(2)}</b><br>
+        💵 <b>$ ${priceUSD.toFixed(2)}</b><br>
+        💶 <b>€ ${priceEUR.toFixed(2)}</b>
+        <br><small>(Döviz tutarları bilgilendirme amaçlıdır)</small>
+      `;
+    });
+  }
+});
+</script>
+
+</body>
+</html>
